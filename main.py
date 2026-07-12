@@ -9,12 +9,9 @@ import os
 from io import BytesIO
 import xlsxwriter
 
-PREFIX = os.environ.get("PREFIX", "").rstrip("/")
-
-app = FastAPI(root_path=PREFIX)
-app.mount(f"{PREFIX}/static", StaticFiles(directory="static"), name="static")
+app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 _jinja = Environment(loader=FileSystemLoader("templates"), autoescape=True)
-_jinja.globals["prefix"] = PREFIX
 
 DB_PATH = "data/masjid.db"
 os.makedirs("data", exist_ok=True)
@@ -63,11 +60,11 @@ def setting_set(key, value):
 
 def saldo_awal_get(periode):
     row = conn.execute("SELECT saldo_awal FROM periode_config WHERE periode=?", (periode,)).fetchone()
-    return float(row["saldo_awal"]) if row else 0.0
+    return int(row["saldo_awal"]) if row else 0
 
 
 def saldo_awal_set(periode, nominal):
-    conn.execute("INSERT OR REPLACE INTO periode_config (periode,saldo_awal) VALUES (?,?)", (periode, nominal))
+    conn.execute("INSERT OR REPLACE INTO periode_config (periode,saldo_awal) VALUES (?,?)", (periode, int(nominal)))
     conn.commit()
 
 
@@ -112,7 +109,7 @@ def compute(periode):
         "tanggal": f"{y}-{m:02d}-01",
         "keterangan": "Saldo Awal",
         "pemasukan": saldo,
-        "pengeluaran": 0.0,
+        "pengeluaran": 0,
         "saldo": saldo,
         "is_awal": True,
     }]
@@ -193,33 +190,33 @@ async def tambah(
     tanggal: str = Form(...),
     keterangan: str = Form(...),
     jenis: str = Form(...),
-    nominal: float = Form(...),
+    nominal: int = Form(...),
 ):
     if keterangan.strip() and nominal > 0:
-        masuk = nominal if jenis == "pemasukan" else 0.0
-        keluar = nominal if jenis == "pengeluaran" else 0.0
+        masuk = nominal if jenis == "pemasukan" else 0
+        keluar = nominal if jenis == "pengeluaran" else 0
         conn.execute(
             "INSERT INTO transaksi (periode,tanggal,keterangan,pemasukan,pengeluaran) VALUES (?,?,?,?,?)",
             (periode, tanggal, keterangan.strip(), masuk, keluar),
         )
         conn.commit()
-    return RedirectResponse(f"{PREFIX}/?periode={periode}&ok=tambah", status_code=303)
+    return RedirectResponse(f"/masjid?periode={periode}&ok=tambah", status_code=303)
 
 
 @app.post("/hapus/{tid}")
 async def hapus(tid: int, periode: str = Form(...)):
     conn.execute("DELETE FROM transaksi WHERE id=?", (tid,))
     conn.commit()
-    return RedirectResponse(f"{PREFIX}/?periode={periode}&ok=hapus", status_code=303)
+    return RedirectResponse(f"/masjid?periode={periode}&ok=hapus", status_code=303)
 
 
 @app.post("/saldo-awal")
 async def update_saldo_awal(
     periode: str = Form(...),
-    saldo_awal: float = Form(0),
+    saldo_awal: int = Form(0),
 ):
     saldo_awal_set(periode, saldo_awal)
-    return RedirectResponse(f"{PREFIX}/?periode={periode}&ok=saldo", status_code=303)
+    return RedirectResponse(f"/masjid?periode={periode}&ok=saldo", status_code=303)
 
 
 @app.post("/edit/{tid}")
@@ -229,17 +226,17 @@ async def edit_transaksi(
     tanggal: str = Form(...),
     keterangan: str = Form(...),
     jenis: str = Form(...),
-    nominal: float = Form(...),
+    nominal: int = Form(...),
 ):
     if keterangan.strip() and nominal > 0:
-        masuk = nominal if jenis == "pemasukan" else 0.0
-        keluar = nominal if jenis == "pengeluaran" else 0.0
+        masuk = nominal if jenis == "pemasukan" else 0
+        keluar = nominal if jenis == "pengeluaran" else 0
         conn.execute(
             "UPDATE transaksi SET tanggal=?, keterangan=?, pemasukan=?, pengeluaran=? WHERE id=?",
             (tanggal, keterangan.strip(), masuk, keluar, tid),
         )
         conn.commit()
-    return RedirectResponse(f"{PREFIX}/?periode={periode}&ok=edit", status_code=303)
+    return RedirectResponse(f"/masjid?periode={periode}&ok=edit", status_code=303)
 
 
 @app.post("/settings")
@@ -252,7 +249,7 @@ async def update_settings(
         setting_set("nama_ketua", nama_ketua.strip())
     if nama_bendahara.strip():
         setting_set("nama_bendahara", nama_bendahara.strip())
-    return RedirectResponse(f"{PREFIX}/?periode={periode}&ok=nama", status_code=303)
+    return RedirectResponse(f"/masjid?periode={periode}&ok=nama", status_code=303)
 
 
 @app.get("/export")

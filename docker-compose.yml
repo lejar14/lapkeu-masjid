@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    container_name: lapkeu-masjid
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    volumes:
+      - app-data:/app/data
+
+volumes:
+  app-data:

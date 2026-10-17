@@ -1,0 +1,57 @@
+# Pull the new image and (re)start the masjid stack on the VPS.
+#   ansible-playbook -i deploy/inventory.ini deploy/deploy.yml \
+#     -e ghcr_user=<github user> -e ghcr_token=<token with read:packages> -e image_tag=sha-xxxxxxx
+# CI runs this after every image push to main (.github/workflows/deploy.yml).
+# Served at https://lejasat.com/masjid by the VPS Traefik (route: /opt/traefik/dynamic/masjid.yml).
+- hosts: lejasat
+  become: true
+  vars:
+    app_dir: /opt/masjid
+    image_tag: latest
+  tasks:
+    - name: App directory exists
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0750"
+
+    - name: Compose file is current
+      ansible.builtin.copy:
+        src: compose.prod.yml
+        dest: "{{ app_dir }}/docker-compose.yml"
+        mode: "0640"
+
+    - name: Log in to GHCR
+      ansible.builtin.shell: >
+        echo "{{ ghcr_token }}" |
+        docker login ghcr.io -u "{{ ghcr_user }}" --password-stdin
+      no_log: true
+      changed_when: false
+      when: ghcr_token is defined and ghcr_token | length > 0
+
+    - name: Pull app image
+      ansible.builtin.command: docker compose pull app
+      args:
+        chdir: "{{ app_dir }}"
+      environment:
+        MASJID_TAG: "{{ image_tag }}"
+
+    - name: Restart
+      ansible.builtin.command: docker compose up -d --remove-orphans
+      args:
+        chdir: "{{ app_dir }}"
+      environment:
+        MASJID_TAG: "{{ image_tag }}"
+
+    # The app has no host port; Traefik reaches it over dokploy-network.
+    - name: Wait for the container healthcheck
+      ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Health.Status{{ "}}" }}' masjid-app-1
+      register: health
+      until: health.stdout == "healthy"
+      retries: 20
+      delay: 3
+      changed_when: false
+
+    - name: Drop old images
+      ansible.builtin.command: docker image prune -f
+      changed_when: false

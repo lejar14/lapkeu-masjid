@@ -43,7 +43,7 @@
       environment:
         MASJID_TAG: "{{ image_tag }}"
 
-    # The app has no host port; Traefik reaches it over dokploy-network.
+    # The app has no host port; Traefik reaches it over edge.
     - name: Wait for the container healthcheck
       ansible.builtin.command: docker inspect -f '{{ "{{" }}.State.Health.Status{{ "}}" }}' masjid-app-1
       register: health

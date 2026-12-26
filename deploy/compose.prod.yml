@@ -30,5 +30,5 @@ volumes:
 
 networks:
   web:
-    name: dokploy-network
+    name: edge
     external: true
